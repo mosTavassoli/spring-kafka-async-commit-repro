@@ -2,7 +2,7 @@
 
 Minimal reproducer for a Spring for Apache Kafka issue: with an async (`CompletableFuture`) `@KafkaListener` and a seek-based `DefaultErrorHandler`, a failed record's offset is committed before the record is redelivered or recovered. If the application context is closed in that interval, the same consumer group does not deliver the record again after restart, and it never reaches the dead-letter topic.
 
-Issue: _link added after the issue is opened_
+Issue: https://github.com/spring-projects/spring-kafka/issues/5027
 
 ## Run
 
