@@ -1,0 +1,47 @@
+name: reproduce
+
+# Runs the reproducer on Linux. The job passes when the reported behavior is reproduced
+# (async rounds SKIPPED, blocking rounds ok) and fails otherwise, e.g. once the issue is fixed.
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: 4.2.0
+            await: false
+          - version: 4.2.0
+            await: true
+          - version: 4.1.3
+            await: false
+    name: spring-kafka ${{ matrix.version }} await=${{ matrix.await }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Run reproducer
+        run: |
+          mvn -B --no-transfer-progress -Dtest=RestartWindowTest test \
+            -Dspring-kafka.version=${{ matrix.version }} -Dprobe.await=${{ matrix.await }} \
+            -Dmaven.test.failure.ignore=true | tee run.log
+          out=target/surefire-reports/repro.RestartWindowTest-output.txt
+          [ -f "$out" ] && cat "$out" >> run.log || true
+      - name: Check outcome
+        run: |
+          grep -E '^(Spring Kafka|ROUND)' run.log | tee -a "$GITHUB_STEP_SUMMARY"
+          skipped=$(grep -c '^ROUND .* async .*SKIPPED' run.log || true)
+          ok=$(grep -c '^ROUND .* blocking .*ok (offset 0 recovered' run.log || true)
+          echo "async skipped: $skipped/3, blocking ok: $ok/3" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$skipped" -eq 3 ] && [ "$ok" -eq 3 ]
